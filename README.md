@@ -5,11 +5,27 @@ Drinking leaderboard PWA. Friends photo their drink; Claude vision identifies it
 **Stack:** Next.js 16 (App Router, TypeScript, Tailwind) · Supabase (Postgres, PostGIS, Auth, Storage, RLS) · Claude API (Haiku 5.5, escalating to Sonnet 5.5 on low confidence) · Vercel.
 
 ## Setup
-1. Create a free Supabase project. Run `supabase/migrations/0001_init.sql` in the SQL editor.
-2. In Supabase Auth settings, add `http://localhost:3000/auth/callback` (and your production URL) as redirect URLs. Consider disabling public signups once your friends have joined.
-3. `cp .env.example .env.local` and fill in the keys.
-4. `npm run dev`, open http://localhost:3000, sign in, create a group, share the invite code.
-5. Deploy on Vercel with the same env vars. Set a monthly spend limit in the Anthropic console.
+1. Create a free Supabase project. Run the files in `supabase/migrations/` in order in the SQL editor.
+2. In Supabase Auth settings, add `http://localhost:3000/auth/callback` (and your production URL) as redirect URLs. Turn off "Allow new users to sign up": accounts are created by accepting an invitation.
+3. In Supabase Auth, set up custom SMTP. The built-in mailer only delivers to members of your Supabase team, so friends would not get login links. Gmail works: `smtp.gmail.com`, port 465, your address and an [app password](https://myaccount.google.com/apppasswords).
+4. `cp .env.example .env.local` and fill in the keys, using the same SMTP details for invitation emails.
+5. On a new project, add yourself under Authentication > Users, then allow that account to create groups:
+   `update profiles set can_create_groups = true where id = (select id from auth.users where email = '<you>');`
+6. `npm run dev`, open http://localhost:3000, sign in, create a group and invite people from Group > Manage.
+7. Set a monthly spend limit in the Anthropic console.
+
+## Deployment
+Every push to `main` deploys to production:
+- **App:** Vercel's GitHub integration builds and releases it. Production has the variables from `.env.example`, without `APP_URL`. A failed build leaves the current version live.
+- **Database:** Supabase's GitHub integration (working directory `.`, "Deploy to production" on) applies new files in `supabase/migrations/`.
+
+The two run independently, so a migration must also work with the previous version of the app. Change the production schema only through new migration files, never in the SQL editor.
+
+## Access
+- Only accounts with `profiles.can_create_groups` can create groups. The flag can only be set in SQL.
+- An emailed invitation (single use, 7 days) is the only way to join a group or get an account.
+- Group admins invite, edit, promote and remove members. The group's creator cannot be demoted or removed.
+- Removing a member keeps their account and drinks but takes them off the leaderboard.
 
 ## Layout
 - `supabase/migrations/` schema, RLS, leaderboard views, companion-detection trigger
@@ -19,4 +35,4 @@ Drinking leaderboard PWA. Friends photo their drink; Claude vision identifies it
 - `src/app/upload` camera, analyse, confirm/edit, save
 
 ## Next
-Profile pages, category charts, feed, map, push notifications, flag UI, group switcher.
+Profile pages, category charts, feed, map, push notifications, flag UI.
