@@ -40,15 +40,15 @@ export function BarChart({ bars, summary, columnLabel, valueLabel }: {
   return (
     <div>
       <div
-        className="relative rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+        className="relative rounded-lg"
         tabIndex={0} role="group" aria-label={`${summary} Use the arrow keys to read values.`}
         onKeyDown={onKeyDown} onBlur={() => setPicked(null)} onPointerLeave={() => setPicked(null)}
       >
         <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" aria-hidden="true">
           {Array.from({ length: steps + 1 }, (_, i) => (
             <g key={i}>
-              <line x1={LEFT} x2={W - RIGHT} y1={y(i * step)} y2={y(i * step)} className="stroke-white/10" />
-              <text x={LEFT - 6} y={y(i * step) + 3} textAnchor="end" className="fill-white/60 text-[10px]">
+              <line x1={LEFT} x2={W - RIGHT} y1={y(i * step)} y2={y(i * step)} className="stroke-line" />
+              <text x={LEFT - 6} y={y(i * step) + 3} textAnchor="end" className="fill-muted text-[10px]">
                 {format(i * step)}
               </text>
             </g>
@@ -63,11 +63,11 @@ export function BarChart({ bars, summary, columnLabel, valueLabel }: {
                 {b.value > 0 && (
                   <path
                     d={`M${x} ${TOP + PLOT_H}v${r - height}q0 ${-r} ${r} ${-r}h${barW - 2 * r}q${r} 0 ${r} ${r}v${height - r}z`}
-                    className={active === i ? "fill-amber-400" : "fill-amber-600"}
+                    className={active === i ? "fill-ink" : "fill-accent"}
                   />
                 )}
                 {i % tickEvery === 0 && (
-                  <text x={center(i)} y={H - 6} textAnchor="middle" className="fill-white/60 text-[10px]">{b.tick}</text>
+                  <text x={center(i)} y={H - 6} textAnchor="middle" className="fill-muted text-[10px]">{b.tick}</text>
                 )}
               </g>
             );
@@ -75,22 +75,22 @@ export function BarChart({ bars, summary, columnLabel, valueLabel }: {
         </svg>
         {active !== null && (
           <div
-            className="pointer-events-none absolute top-0 z-10 w-32 rounded-lg border border-white/10 bg-[#25252f] px-3 py-2 text-xs shadow-lg"
+            className="pointer-events-none absolute top-0 z-10 w-32 rounded-lg border border-line bg-canvas px-3 py-2 text-xs shadow-lg"
             // Sits beside the column, toward the middle, so it never covers the value being read.
             style={center(active) > W / 2
               ? { right: `${(1 - (center(active) - barW / 2 - 4) / W) * 100}%` }
               : { left: `${((center(active) + barW / 2 + 4) / W) * 100}%` }}
           >
             <div className="text-sm font-bold">{format(bars[active].value)}</div>
-            <div className="text-white/70">{bars[active].label}</div>
-            <div className="text-white/70">{bars[active].detail}</div>
+            <div className="text-muted">{bars[active].label}</div>
+            <div className="text-muted">{bars[active].detail}</div>
           </div>
         )}
         <span className="sr-only" aria-live="polite">
           {active !== null && `${bars[active].label}: ${format(bars[active].value)}, ${bars[active].detail}`}
         </span>
       </div>
-      <details className="mt-2 text-xs text-white/60">
+      <details className="mt-2 text-xs text-muted">
         <summary className="cursor-pointer py-1">View as table</summary>
         <div className="max-h-60 overflow-y-auto">
           <table className="w-full text-left tabular-nums">
@@ -99,7 +99,7 @@ export function BarChart({ bars, summary, columnLabel, valueLabel }: {
             </thead>
             <tbody>
               {bars.map((b, i) => (
-                <tr key={i} className="border-t border-white/10">
+                <tr key={i} className="border-t border-line">
                   <td className="py-1">{b.label}</td><td>{format(b.value)}</td><td>{b.detail}</td>
                 </tr>
               ))}

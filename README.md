@@ -31,6 +31,7 @@ The two run independently, so a migration must also work with the previous versi
 - `supabase/migrations/` schema, RLS, leaderboard views, companion-detection trigger
 - `src/lib/ai/analyze.ts` image analysis (structured output via tool use)
 - `src/app/api/analyze` auth + rate-limited AI endpoint; `src/app/api/drinks` saves confirmed drinks
+- `src/app/globals.css` color palette; `src/components/ui.tsx` shared buttons, fields and cards
 - `src/proxy.ts` session refresh and login gate
 - `src/app/upload` camera, analyse, confirm/edit, save
 

@@ -32,9 +32,9 @@ export async function sendInvitationEmail(to: string, groupName: string, token: 
       to,
       subject: `You're invited to ${groupName} on BoozeBattle`,
       text: `You're invited to join ${groupName} on BoozeBattle.\n\nJoin here: ${url}\n\nThis link is personal, works once and expires in 7 days.`,
-      html: `<h2>🍻 You're invited to ${group}</h2>
+      html: `<h2>You're invited to ${group}</h2>
 <p>Join the battle on BoozeBattle.</p>
-<p><a href="${url}" style="display:inline-block;padding:12px 24px;border-radius:12px;background:#f59e0b;color:#000;font-weight:bold;text-decoration:none">Join ${group}</a></p>
+<p><a href="${url}" style="display:inline-block;padding:12px 24px;border-radius:16px;background:#ffc84a;color:#150c1c;font-weight:bold;text-decoration:none">Join ${group}</a></p>
 <p style="color:#666;font-size:13px">This link is personal, works once and expires in 7 days.</p>`,
     });
 }

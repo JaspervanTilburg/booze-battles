@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { StatsDashboard } from "@/components/stats/dashboard";
+import { ErrorText, Loading, PageTitle } from "@/components/ui";
 import { supabaseServer } from "@/lib/supabase/server";
 import type { DrinkRow } from "@/lib/stats";
 
@@ -9,9 +10,9 @@ const PAGE_SIZE = 1000;
 
 export default function StatsPage() {
   return (
-    <div>
-      <h1 className="text-2xl font-black">📊 Your stats</h1>
-      <Suspense fallback={<p className="pt-16 text-center text-white/50">Loading…</p>}>
+    <div className="space-y-4">
+      <PageTitle>Your stats</PageTitle>
+      <Suspense fallback={<Loading />}>
         <Stats />
       </Suspense>
     </div>
@@ -23,7 +24,7 @@ async function Stats() {
   const { rows, error, loadedAt } = await loadDrinks();
   if (error) {
     console.error("stats query failed", error);
-    return <p className="pt-16 text-center text-red-400">Could not load your stats: {error.message}</p>;
+    return <ErrorText>Could not load your stats: {error.message}</ErrorText>;
   }
   return <StatsDashboard rows={rows} loadedAt={loadedAt} />;
 }

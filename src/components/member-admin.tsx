@@ -3,6 +3,7 @@ import { useActionState, useState, useTransition } from "react";
 import {
   inviteMember, removeMember, revokeInvitation, setMemberRole, updateMember,
 } from "@/app/groups/[id]/members/actions";
+import { button, field } from "@/components/ui";
 import type { ActionState } from "@/lib/action-state";
 import { DRINKING_LEVELS, type DrinkingLevel } from "@/lib/profile";
 
@@ -12,12 +13,9 @@ export type Member = {
 };
 export type PendingInvitation = { id: string; email: string; expired: boolean };
 
-const input = "w-full rounded-xl bg-white/10 px-3 py-2 text-white outline-none";
-const small = "rounded-lg bg-white/10 px-3 py-2 text-sm disabled:opacity-50";
-
 function Status({ state }: { state: ActionState }) {
   return (
-    <p aria-live="polite" className={`text-sm ${state.error ? "text-red-400" : "text-green-400"}`}>
+    <p aria-live="polite" className={`text-sm ${state.error ? "text-danger" : "text-success"}`}>
       {state.error ?? state.ok}
     </p>
   );
@@ -40,8 +38,8 @@ export function InviteForm({ groupId }: { groupId: string }) {
     <form action={action} className="space-y-2">
       <div className="flex gap-2">
         <input name="email" type="email" required placeholder="friend@example.com" aria-label="Email address to invite"
-          className="min-w-0 flex-1 rounded-xl bg-white/10 px-4 py-3 outline-none" />
-        <button disabled={pending} className="rounded-xl bg-amber-500 px-5 font-bold text-black disabled:opacity-50">
+          className={`min-w-0 flex-1 ${field}`} />
+        <button disabled={pending} className={button.primary}>
           {pending ? "Sending…" : "Invite"}
         </button>
       </div>
@@ -58,14 +56,14 @@ export function InvitationRow({ groupId, invitation }: { groupId: string; invita
     run(() => inviteMember(groupId, {}, form));
   }
   return (
-    <li className="rounded-2xl bg-white/5 p-4">
+    <li className="rounded-3xl bg-surface p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="min-w-0 flex-1 truncate">
+        <span className="basis-full break-words">
           {invitation.email}
-          {invitation.expired && <span className="ml-2 text-xs text-red-400">Expired</span>}
+          {invitation.expired && <span className="ml-2 text-xs text-danger">Expired</span>}
         </span>
-        <button disabled={pending} onClick={resend} className={small}>Resend</button>
-        <button disabled={pending} onClick={() => run(() => revokeInvitation(groupId, invitation.id))} className={small}>
+        <button disabled={pending} onClick={resend} className={button.small}>Resend</button>
+        <button disabled={pending} onClick={() => run(() => revokeInvitation(groupId, invitation.id))} className={button.small}>
           Withdraw
         </button>
       </div>
@@ -78,14 +76,14 @@ export function MemberRow({ groupId, member: m }: { groupId: string; member: Mem
   const { state, pending, run } = useAction();
   const details = [m.age !== null && `${m.age} years`, m.drinking_level && DRINKING_LEVELS[m.drinking_level]];
   return (
-    <li className="rounded-2xl bg-white/5 p-4">
+    <li className="rounded-3xl bg-surface p-4">
       <div className="font-semibold">
         {m.display_name}
-        {m.role === "admin" && <span className="ml-2 text-xs font-normal text-amber-400">{m.is_creator ? "Creator" : "Admin"}</span>}
+        {m.role === "admin" && <span className="ml-2 text-xs font-normal text-accent">{m.is_creator ? "Creator" : "Admin"}</span>}
       </div>
-      <div className="truncate text-xs text-white/50">{[m.email, ...details].filter(Boolean).join(" · ")}</div>
+      <div className="text-xs break-words text-muted">{[m.email, ...details].filter(Boolean).join(" · ")}</div>
       <details className="mt-2">
-        <summary className="cursor-pointer py-1 text-sm text-white/70">Edit</summary>
+        <summary className="cursor-pointer py-2 text-sm text-muted">Edit</summary>
         <form
           className="mt-2 space-y-2"
           onSubmit={(e) => {
@@ -94,20 +92,20 @@ export function MemberRow({ groupId, member: m }: { groupId: string; member: Mem
             run(() => updateMember(groupId, m.user_id, form));
           }}
         >
-          <input name="display_name" required maxLength={40} defaultValue={m.display_name} aria-label="Display name" className={input} />
-          <select name="drinking_level" required defaultValue={m.drinking_level ?? ""} aria-label="Drinking level" className={input}>
+          <input name="display_name" required maxLength={40} defaultValue={m.display_name} aria-label="Display name" className={`bg-canvas ${field}`} />
+          <select name="drinking_level" required defaultValue={m.drinking_level ?? ""} aria-label="Drinking level" className={`bg-canvas ${field}`}>
             <option value="" disabled>Drinking level</option>
             {Object.entries(DRINKING_LEVELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-          <button disabled={pending} className={small}>Save</button>
+          <button disabled={pending} className={button.small}>Save</button>
         </form>
         {!m.is_creator && (
-          <div className="mt-3 flex gap-2 border-t border-white/10 pt-3">
-            <button disabled={pending} className={small}
+          <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
+            <button disabled={pending} className={button.small}
               onClick={() => run(() => setMemberRole(groupId, m.user_id, m.role === "admin" ? "member" : "admin"))}>
               {m.role === "admin" ? "Remove admin role" : "Make admin"}
             </button>
-            <button disabled={pending} className={`${small} text-red-400`}
+            <button disabled={pending} className={button.danger}
               onClick={() => {
                 if (confirm(`Remove ${m.display_name} from this group?`)) run(() => removeMember(groupId, m.user_id));
               }}>

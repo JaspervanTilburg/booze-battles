@@ -1,13 +1,24 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Camera, LoaderCircle, RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { CATEGORY_ICONS } from "@/components/category-icons";
+import { IconTiles } from "@/components/chips";
+import { button, field, PageTitle } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { CATEGORIES, type Category } from "@/lib/categories";
+import { standardDrinksIn } from "@/lib/stats";
 
 type DrinkAnalysis = {
   is_drink: boolean; name: string; category: Category; volume_ml: number;
   abv_pct: number; container: string; confidence: number; notes?: string;
 };
+
+const CATEGORY_LABELS: Record<Category, string> = {
+  beer: "Beer", wine: "Wine", cocktail: "Cocktail", spirit: "Spirit", shot: "Shot",
+  seltzer: "Seltzer", cider: "Cider", non_alcoholic: "No alcohol", other: "Other",
+};
+const CATEGORY_OPTIONS = CATEGORIES.map((value) => ({ value, label: CATEGORY_LABELS[value], icon: CATEGORY_ICONS[value] }));
 
 async function resize(file: File, max = 1024): Promise<Blob> {
   const bmp = await createImageBitmap(file);
@@ -35,17 +46,20 @@ function position(): Promise<{ lat: number; lng: number } | null> {
 export function UploadForm({ groupId, groupName }: { groupId: string; groupName: string }) {
   const router = useRouter();
   const [blob, setBlob] = useState<Blob | null>(null);
+  const [preview, setPreview] = useState("");
   const [a, setA] = useState<DrinkAnalysis | null>(null);
   const [raw, setRaw] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+
+  useEffect(() => () => URL.revokeObjectURL(preview), [preview]);
 
   async function pick(file?: File) {
     if (!file) return;
     setErr(""); setBusy(true); setA(null);
     try {
       const b = await resize(file);
-      setBlob(b);
+      setBlob(b); setPreview(URL.createObjectURL(b));
       const fd = new FormData(); fd.append("image", b, "drink.jpg");
       const res = await fetch("/api/analyze", { method: "POST", body: fd });
       const json = await res.json();
@@ -79,37 +93,66 @@ export function UploadForm({ groupId, groupName }: { groupId: string; groupName:
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
 
-  const field = "w-full rounded-xl bg-white/10 px-3 py-2 outline-none";
+  const standard = a ? standardDrinksIn(a.volume_ml, a.abv_pct) : 0;
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-black">📸 Log a drink</h1>
-      <p className="text-sm text-white/60">Counts for {groupName}</p>
-      <input type="file" accept="image/*" capture="environment" onChange={(e) => pick(e.target.files?.[0])}
-        className="w-full rounded-xl border border-dashed border-white/30 p-6" />
-      {busy && <p className="text-white/60">Working…</p>}
-      {a && !a.is_drink && <p className="text-amber-400">That doesn&apos;t look like a drink. Try another photo.</p>}
+      <PageTitle>Log a drink</PageTitle>
+      <p className="-mt-3 text-sm text-muted">Counts for {groupName}</p>
+      <label
+        className="relative flex aspect-4/3 cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-3xl bg-surface
+          font-semibold focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent"
+      >
+        <input
+          type="file" accept="image/*" capture="environment" disabled={busy} className="sr-only"
+          onChange={(e) => pick(e.target.files?.[0])}
+        />
+        {preview ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element -- a local blob needs no optimizing */}
+            <img src={preview} alt="Your drink" className="absolute inset-0 size-full object-cover" />
+            {!busy && (
+              <span className="absolute top-3 right-3 flex min-h-11 items-center gap-2 rounded-2xl bg-canvas px-4 text-sm">
+                <RotateCcw aria-hidden size={17} />Retake
+              </span>
+            )}
+          </>
+        ) : !busy && (
+          <>
+            <span className="rounded-full bg-accent p-5 text-on-accent"><Camera aria-hidden size={32} /></span>
+            Take a photo
+          </>
+        )}
+        {busy && (
+          <span role="status" className="relative flex items-center gap-2 rounded-2xl bg-canvas px-4 py-3 text-sm">
+            <LoaderCircle aria-hidden size={18} className="motion-safe:animate-spin" />Working…
+          </span>
+        )}
+      </label>
+      {a && !a.is_drink && <p role="status" className="text-accent">That doesn&apos;t look like a drink. Try another photo.</p>}
       {a?.is_drink && (
-        <div className="space-y-3 rounded-2xl bg-white/5 p-4">
-          <p className="text-xs text-white/50">Confidence {Math.round(a.confidence * 100)}%. Fix anything that&apos;s off.</p>
-          <input className={field} value={a.name} onChange={(e) => setA({ ...a, name: e.target.value })} />
-          <select className={field} value={a.category}
-            onChange={(e) => setA({ ...a, category: e.target.value as Category })}>
-            {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+        <div className="space-y-4">
+          <p className="text-sm text-muted">Confidence {Math.round(a.confidence * 100)}%. Fix anything that&apos;s off.</p>
+          <label className="block text-sm text-muted">Drink
+            <input className={`mt-1.5 ${field}`} value={a.name} onChange={(e) => setA({ ...a, name: e.target.value })} />
+          </label>
+          <IconTiles
+            label="Category" options={CATEGORY_OPTIONS} value={a.category} onChange={(category) => setA({ ...a, category })}
+            columns="grid-cols-3 min-[360px]:grid-cols-5"
+          />
           <div className="flex gap-3">
-            <label className="flex-1 text-xs">ml
-              <input type="number" className={field} value={a.volume_ml}
+            <label className="flex-1 text-sm text-muted">Volume (ml)
+              <input type="number" inputMode="numeric" className={`mt-1.5 ${field}`} value={a.volume_ml}
                 onChange={(e) => setA({ ...a, volume_ml: +e.target.value })} /></label>
-            <label className="flex-1 text-xs">ABV %
-              <input type="number" step="0.1" className={field} value={a.abv_pct}
+            <label className="flex-1 text-sm text-muted">ABV (%)
+              <input type="number" inputMode="decimal" step="0.1" className={`mt-1.5 ${field}`} value={a.abv_pct}
                 onChange={(e) => setA({ ...a, abv_pct: +e.target.value })} /></label>
           </div>
-          <button disabled={busy} onClick={save} className="w-full rounded-xl bg-amber-500 py-3 font-bold text-black">
-            Add to leaderboard
+          <button disabled={busy} onClick={save} className={`w-full ${button.primary}`}>
+            Add {standard.toLocaleString("en-US", { maximumFractionDigits: 1 })} std drinks
           </button>
         </div>
       )}
-      {err && <p className="text-red-400 text-sm">{err}</p>}
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
     </div>
   );
 }
