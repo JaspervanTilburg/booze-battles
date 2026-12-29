@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -11,6 +12,7 @@ export default function Home() {
 }
 
 async function Board() {
+  await connection(); // opt into request-time rendering before Supabase reads Date.now()
   const supabase = await supabaseServer();
   const { data: memberships } = await supabase.from("group_members").select("group_id, groups(name)").limit(1);
   const m = memberships?.[0];
