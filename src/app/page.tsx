@@ -31,7 +31,8 @@ async function Board() {
     );
   }
   const { data: rows } = await (await supabaseServer())
-    .from("leaderboard").select("*").eq("group_id", active.id).order("rank");
+    .from("leaderboard").select("*").eq("group_id", active.id)
+    .order("rank").order("drink_count", { ascending: false }).order("display_name");
 
   return (
     <div>
@@ -52,7 +53,6 @@ async function Board() {
             </div>
           </li>
         ))}
-        {!rows?.length && <p className="text-white/50">No drinks yet. Be the first!</p>}
       </ol>
     </div>
   );
