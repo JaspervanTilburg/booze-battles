@@ -15,7 +15,7 @@ create table profiles (
 create table groups (
   id uuid primary key default gen_random_uuid(),
   name text not null,
-  invite_code text not null unique default encode(gen_random_bytes(6), 'hex'),
+  invite_code text not null unique default substr(replace(gen_random_uuid()::text,'-',''),1,12),
   created_by uuid references profiles(id),
   created_at timestamptz not null default now()
 );
@@ -87,7 +87,7 @@ from drink_companions c join drinks d on d.id = c.drink_id
 group by d.user_id, c.companion_id;
 
 -- Companion detection after each insert
-create function detect_companions() returns trigger language plpgsql security definer as $$
+create function detect_companions() returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if new.location is null then return new; end if;
   insert into drink_companions (drink_id, companion_id)
@@ -105,7 +105,7 @@ create trigger drinks_companions after insert on drinks
   for each row execute function detect_companions();
 
 -- Auto-create profile on signup
-create function handle_new_user() returns trigger language plpgsql security definer as $$
+create function handle_new_user() returns trigger language plpgsql security definer set search_path = public as $$
 begin
   insert into profiles (id, display_name)
   values (new.id, coalesce(new.raw_user_meta_data->>'name', split_part(new.email,'@',1)));
@@ -115,7 +115,7 @@ create trigger on_auth_user_created after insert on auth.users
   for each row execute function handle_new_user();
 
 -- Join a group by invite code (invite-only signup gate)
-create function join_group(code text) returns uuid language plpgsql security definer as $$
+create function join_group(code text) returns uuid language plpgsql security definer set search_path = public as $$
 declare gid uuid;
 begin
   select id into gid from groups where invite_code = code;
@@ -124,7 +124,7 @@ begin
   return gid;
 end $$;
 
-create function create_group(group_name text) returns uuid language plpgsql security definer as $$
+create function create_group(group_name text) returns uuid language plpgsql security definer set search_path = public as $$
 declare gid uuid;
 begin
   insert into groups (name, created_by) values (group_name, auth.uid()) returning id into gid;
@@ -133,7 +133,7 @@ begin
 end $$;
 
 -- Row Level Security
-create function is_member(gid uuid) returns boolean language sql stable security definer as $$
+create function is_member(gid uuid) returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from group_members where group_id = gid and user_id = auth.uid());
 $$;
 
