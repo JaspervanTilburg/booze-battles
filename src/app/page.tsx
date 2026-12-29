@@ -14,7 +14,12 @@ export default function Home() {
 async function Board() {
   await connection(); // opt into request-time rendering before Supabase reads Date.now()
   const supabase = await supabaseServer();
-  const { data: memberships } = await supabase.from("group_members").select("group_id, groups(name)").limit(1);
+  const { data: memberships, error: memErr } = await supabase
+    .from("group_members").select("group_id, groups(name)").limit(1);
+  if (memErr) {
+    console.error("membership query failed", memErr);
+    return <p className="pt-16 text-center text-red-400">Could not load your groups: {memErr.message}</p>;
+  }
   const m = memberships?.[0];
   if (!m) {
     return (
