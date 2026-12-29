@@ -3,6 +3,7 @@ import Link from "next/link";
 const items = [
   { href: "/", label: "Ranks", icon: "🏆" },
   { href: "/upload", label: "Drink", icon: "📸" },
+  { href: "/stats", label: "Stats", icon: "📊" },
   { href: "/groups", label: "Group", icon: "👥" },
 ];
 
@@ -12,7 +13,7 @@ export function Nav() {
       <ul className="mx-auto flex max-w-md justify-around py-2">
         {items.map((i) => (
           <li key={i.href}>
-            <Link href={i.href} className="flex flex-col items-center px-6 py-1 text-xs text-white/70">
+            <Link href={i.href} className="flex flex-col items-center px-4 py-1 text-xs text-white/70">
               <span className="text-xl">{i.icon}</span>
               {i.label}
             </Link>
