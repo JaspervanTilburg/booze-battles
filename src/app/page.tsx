@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
+import { getMyGroups } from "@/lib/groups";
 import { supabaseServer } from "@/lib/supabase/server";
 
 export default function Home() {
@@ -13,32 +14,28 @@ export default function Home() {
 
 async function Board() {
   await connection(); // opt into request-time rendering before Supabase reads Date.now()
-  const supabase = await supabaseServer();
-  const { data: memberships, error: memErr } = await supabase
-    .from("group_members").select("group_id, groups(name)").limit(1);
-  if (memErr) {
-    console.error("membership query failed", memErr);
-    return <p className="pt-16 text-center text-red-400">Could not load your groups: {memErr.message}</p>;
+  const { active, error } = await getMyGroups();
+  if (error) {
+    console.error("membership query failed", error);
+    return <p className="pt-16 text-center text-red-400">Could not load your groups: {error.message}</p>;
   }
-  const m = memberships?.[0];
-  if (!m) {
+  if (!active) {
     return (
       <div className="pt-16 text-center">
-        <h1 className="text-2xl font-bold">Join the battle</h1>
-        <p className="mt-2 text-white/60">Create a group or enter an invite code.</p>
+        <h1 className="text-2xl font-bold">No group yet</h1>
+        <p className="mt-2 text-white/60">You join a group through an email invitation from one of its admins.</p>
         <Link href="/groups" className="mt-6 inline-block rounded-xl bg-amber-500 px-6 py-3 font-bold text-black">
-          Set up a group
+          Your groups
         </Link>
       </div>
     );
   }
-  const { data: rows } = await supabase
-    .from("leaderboard").select("*").eq("group_id", m.group_id).order("rank");
-  const groups = m.groups as unknown as { name: string } | null;
+  const { data: rows } = await (await supabaseServer())
+    .from("leaderboard").select("*").eq("group_id", active.id).order("rank");
 
   return (
     <div>
-      <h1 className="text-2xl font-black">🏆 {groups?.name}</h1>
+      <h1 className="text-2xl font-black">🏆 {active.name}</h1>
       <ol className="mt-4 space-y-2">
         {rows?.map((r) => (
           <li key={r.user_id} className="flex items-center gap-3 rounded-2xl bg-white/5 p-4">

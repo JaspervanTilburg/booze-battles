@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC = ["/login", "/auth", "/manifest.webmanifest", "/icons", "/favicon.ico"];
+const PUBLIC = ["/login", "/auth", "/invite/", "/manifest.webmanifest", "/icons", "/favicon.ico"];
 
 // Refreshes the Supabase session and gates every page behind login.
 export async function proxy(request: NextRequest) {

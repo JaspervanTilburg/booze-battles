@@ -9,11 +9,16 @@ export default function Login() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    setErr("");
+    // Survives the round trip through the inbox; the callback only accepts invitation paths.
+    const next = new URLSearchParams(location.search).get("next");
+    if (next) document.cookie = `login_next=${encodeURIComponent(next)}; path=/auth; max-age=3600; samesite=lax`;
     const { error } = await supabaseBrowser().auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: `${location.origin}/auth/callback` },
+      options: { emailRedirectTo: `${location.origin}/auth/callback`, shouldCreateUser: false },
     });
-    if (error) setErr(error.message);
+    if (error?.code === "otp_disabled") setErr("No account for this email. Ask a group admin for an invitation.");
+    else if (error) setErr(error.message);
     else setSent(true);
   }
 

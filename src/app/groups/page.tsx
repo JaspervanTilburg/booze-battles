@@ -1,36 +1,61 @@
-"use client";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { Suspense } from "react";
+import Link from "next/link";
+import { connection } from "next/server";
+import { CreateGroupForm } from "@/components/create-group-form";
+import { getMyGroups } from "@/lib/groups";
+import { supabaseServer } from "@/lib/supabase/server";
+import { selectGroup } from "./actions";
 
-export default function Groups() {
-  const router = useRouter();
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [err, setErr] = useState("");
-
-  async function run(fn: "create_group" | "join_group", args: Record<string, string>) {
-    const { error } = await supabaseBrowser().rpc(fn, args);
-    if (error) return setErr(error.message);
-    router.push("/");
-    router.refresh();
-  }
-  const input = "w-full rounded-xl bg-white/10 px-4 py-3 outline-none";
-  const btn = "w-full rounded-xl bg-amber-500 py-3 font-bold text-black";
-
+export default function GroupsPage() {
   return (
     <div className="space-y-8">
-      <section className="space-y-3">
-        <h2 className="text-xl font-bold">Create a group</h2>
-        <input className={input} placeholder="Group name" value={name} onChange={(e) => setName(e.target.value)} />
-        <button className={btn} onClick={() => run("create_group", { group_name: name })}>Create</button>
-      </section>
-      <section className="space-y-3">
-        <h2 className="text-xl font-bold">Join with invite code</h2>
-        <input className={input} placeholder="Invite code" value={code} onChange={(e) => setCode(e.target.value)} />
-        <button className={btn} onClick={() => run("join_group", { code })}>Join</button>
-      </section>
-      {err && <p className="text-red-400 text-sm">{err}</p>}
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-black">👥 Your groups</h1>
+        <Link href="/profile" className="rounded-xl bg-white/10 px-4 py-2 text-sm">Your profile</Link>
+      </div>
+      <Suspense fallback={<p className="pt-16 text-center text-white/50">Loading…</p>}>
+        <Groups />
+      </Suspense>
     </div>
+  );
+}
+
+async function Groups() {
+  await connection();
+  const supabase = await supabaseServer();
+  const [{ groups, active, error }, { data }] = await Promise.all([
+    getMyGroups(), supabase.rpc("my_profile").maybeSingle(),
+  ]);
+  const profile = data as { onboarded: boolean; can_create_groups: boolean } | null;
+  if (error) {
+    console.error("groups query failed", error);
+    return <p className="text-red-400">Could not load your groups.</p>;
+  }
+
+  return (
+    <>
+      {profile && !profile.onboarded && (
+        <Link href="/profile" className="block rounded-2xl bg-amber-500/15 p-4 text-sm text-amber-300">
+          Finish your profile: add your age and drinking level →
+        </Link>
+      )}
+      <ul className="space-y-2">
+        {groups.map((g) => (
+          <li key={g.id} className="flex items-center gap-2 rounded-2xl bg-white/5 p-2">
+            <form action={selectGroup.bind(null, g.id)} className="flex-1">
+              <button className="w-full rounded-xl p-2 text-left font-semibold">
+                {g.name}
+                {g.id === active?.id && <span className="ml-2 text-xs font-normal text-amber-400">Active</span>}
+              </button>
+            </form>
+            {g.role === "admin" && (
+              <Link href={`/groups/${g.id}/members`} className="rounded-xl bg-white/10 px-4 py-2 text-sm">Manage</Link>
+            )}
+          </li>
+        ))}
+        {!groups.length && <p className="text-white/60">You&apos;re not in a group yet. Ask a group admin to invite you by email.</p>}
+      </ul>
+      {profile?.can_create_groups && <CreateGroupForm />}
+    </>
   );
 }
