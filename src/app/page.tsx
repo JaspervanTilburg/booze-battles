@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
+import { Leaderboard } from "@/components/leaderboard";
 import { getMyGroups } from "@/lib/groups";
+import type { LeaderboardRow } from "@/lib/leaderboard";
 import { supabaseServer } from "@/lib/supabase/server";
 
 export default function Home() {
@@ -30,30 +32,17 @@ async function Board() {
       </div>
     );
   }
-  const { data: rows } = await (await supabaseServer())
-    .from("leaderboard").select("*").eq("group_id", active.id)
-    .order("rank").order("drink_count", { ascending: false }).order("display_name");
+  const { data: rows, error: boardError } = await (await supabaseServer())
+    .from("leaderboard").select("*").eq("group_id", active.id);
+  if (boardError) {
+    console.error("leaderboard query failed", boardError);
+    return <p className="pt-16 text-center text-red-400">Could not load the leaderboard: {boardError.message}</p>;
+  }
 
   return (
     <div>
       <h1 className="text-2xl font-black">🏆 {active.name}</h1>
-      <ol className="mt-4 space-y-2">
-        {rows?.map((r) => (
-          <li key={r.user_id} className="flex items-center gap-3 rounded-2xl bg-white/5 p-4">
-            <span className="w-8 text-2xl font-black text-amber-400">{r.rank}</span>
-            <div className="flex-1">
-              <div className="font-semibold">{r.display_name}</div>
-              <div className="text-xs text-white/50">
-                {r.drink_count} drinks · {(r.total_ml / 1000).toFixed(1)} L
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="font-bold">{Math.round(r.total_alcohol_g / 10)}</div>
-              <div className="text-[10px] uppercase text-white/40">std drinks</div>
-            </div>
-          </li>
-        ))}
-      </ol>
+      <Leaderboard rows={rows as LeaderboardRow[]} />
     </div>
   );
 }

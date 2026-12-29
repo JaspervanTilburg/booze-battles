@@ -16,7 +16,7 @@ export const RANGES = { "7d": 7, "30d": 30, "90d": 90, all: null } as const;
 export type Range = keyof typeof RANGES;
 
 /** Same definition as the leaderboard: one standard drink is 10 g of alcohol. */
-const GRAMS_PER_STANDARD_DRINK = 10;
+export const GRAMS_PER_STANDARD_DRINK = 10;
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 const standardDrinks = (rows: DrinkRow[]) => sum(rows.map((r) => r.alcohol_grams)) / GRAMS_PER_STANDARD_DRINK;
