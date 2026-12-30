@@ -27,7 +27,7 @@ export default function Login() {
   return (
     <div className="pt-24 text-center">
       <div className="mb-6 flex justify-center"><Logo size={112} /></div>
-      <h1 className="text-4xl font-bold">BoozeBattle</h1>
+      <h1 className="text-4xl font-bold">BoozeBattles</h1>
       <p className="mt-2 text-muted">Sign in with a magic link</p>
       {sent ? (
         <p role="status" className="mt-8">Check your inbox for the login link.</p>

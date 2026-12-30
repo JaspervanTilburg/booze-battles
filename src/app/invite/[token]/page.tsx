@@ -11,7 +11,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { acceptInvitation } from "./actions";
 
 // The URL holds a secret token: keep it out of Referer headers and search engines.
-export const metadata: Metadata = { title: "Join BoozeBattle", referrer: "no-referrer", robots: { index: false } };
+export const metadata: Metadata = { title: "Join BoozeBattles", referrer: "no-referrer", robots: { index: false } };
 
 export default function InvitePage({ params }: PageProps<"/invite/[token]">) {
   return (
@@ -44,7 +44,7 @@ async function Invite({ params }: { params: Promise<{ token: string }> }) {
     return (
       <Message title="Already used">
         <p>This invitation has been accepted.</p>
-        <Link href="/" className={button.primary}>Open BoozeBattle</Link>
+        <Link href="/" className={button.primary}>Open BoozeBattles</Link>
       </Message>
     );
   }

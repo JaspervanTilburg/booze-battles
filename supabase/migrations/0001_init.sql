@@ -1,4 +1,4 @@
--- BoozeBattle initial schema
+-- BoozeBattles initial schema
 create extension if not exists postgis;
 
 create type drink_category as enum

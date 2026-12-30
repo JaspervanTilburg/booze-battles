@@ -8,9 +8,9 @@ import { RegisterSW } from "@/components/register-sw";
 const sora = Sora({ variable: "--font-sora", subsets: ["latin", "latin-ext"] });
 
 export const metadata: Metadata = {
-  title: "BoozeBattle",
+  title: "BoozeBattles",
   description: "The drinking leaderboard for you and your friends",
-  appleWebApp: { capable: true, title: "BoozeBattle", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "BoozeBattles", statusBarStyle: "black-translucent" },
   icons: { apple: "/icons/apple-icon.png" }, // under /icons so the login gate in proxy.ts lets it through
 };
 export const viewport: Viewport = { themeColor: "#1c1026", viewportFit: "cover" };

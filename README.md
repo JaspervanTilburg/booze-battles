@@ -1,4 +1,4 @@
-# 🍻 BoozeBattle
+# 🍻 BoozeBattles
 
 Drinking leaderboard PWA. Friends photo their drink; Claude vision identifies it, categorises it and estimates volume/ABV; stats and ranks update automatically.
 
