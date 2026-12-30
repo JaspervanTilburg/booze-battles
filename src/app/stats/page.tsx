@@ -48,8 +48,8 @@ async function loadDrinks() {
   if (!auth.user) redirect("/login");
   const userId = auth.user.id;
 
-  const [drinks, places] = await Promise.all([
-    loadAll<Omit<DrinkRow, "place"> & { id: string }>((from, to) => supabase
+  const [drinks, places, buddies] = await Promise.all([
+    loadAll<Omit<DrinkRow, "place" | "buddies"> & { id: string }>((from, to) => supabase
       .from("drinks")
       .select("id, name, category, volume_ml, abv_pct, alcohol_grams, taken_at", { count: "exact" })
       .eq("user_id", userId) // RLS also exposes groupmates' drinks
@@ -61,12 +61,22 @@ async function loadDrinks() {
       .rpc("my_drink_places", {}, { count: "exact" })
       .order("drink_id")
       .range(from, to)),
+    loadAll<{ drink_id: string; buddy_id: string; display_name: string }>((from, to) => supabase
+      .rpc("my_drinking_buddies", {}, { count: "exact" })
+      .order("drink_id").order("buddy_id")
+      .range(from, to)),
   ]);
   if (places.error) console.error("places query failed", places.error); // the other stats still work
 
+  if (buddies.error) console.error("buddies query failed", buddies.error);
+
   const placeOf = new Map(places.rows.map((p) => [p.drink_id, p]));
+  const buddiesOf = new Map<string, DrinkRow["buddies"]>();
+  for (const b of buddies.rows) {
+    buddiesOf.set(b.drink_id, [...(buddiesOf.get(b.drink_id) ?? []), { id: b.buddy_id, name: b.display_name }]);
+  }
   return {
-    rows: drinks.rows.map((d): DrinkRow => ({ ...d, place: placeOf.get(d.id) ?? null })),
+    rows: drinks.rows.map((d): DrinkRow => ({ ...d, place: placeOf.get(d.id) ?? null, buddies: buddiesOf.get(d.id) ?? [] })),
     error: drinks.error,
     loadedAt: Date.now(),
   };

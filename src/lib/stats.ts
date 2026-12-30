@@ -19,6 +19,8 @@ export type DrinkRow = {
   taken_at: string;
   /** Null when no location was saved. */
   place: DrinkPlace | null;
+  /** Groupmates who were there too. */
+  buddies: { id: string; name: string }[];
 };
 
 export const RANGES = { "7d": 7, "30d": 30, "90d": 90, all: null } as const;
@@ -154,7 +156,7 @@ function eveningKey(r: DrinkRow) {
 }
 
 const countryNames = new Intl.DisplayNames("en", { type: "region" });
-const countryName = (code: string | null) => (code ? countryNames.of(code) ?? code : null);
+export const countryName = (code: string | null) => (code ? countryNames.of(code) ?? code : null);
 
 export type PlaceLevel = "bar" | "city" | "country";
 const PLACE_LEVELS: Record<PlaceLevel, (p: DrinkPlace) => { key: string | null; name: string | null; detail: string | null }> = {
@@ -163,17 +165,35 @@ const PLACE_LEVELS: Record<PlaceLevel, (p: DrinkPlace) => { key: string | null; 
   country: (p) => ({ key: p.country_code, name: countryName(p.country_code), detail: null }),
 };
 
-/** Most evenings first, then most drinks, then most recent. Drinks without this kind of place are left out. */
+export type EveningCount = { key: string; evenings: number; drinks: number };
+
+const countEvenings = (key: string, list: DrinkRow[]) => ({
+  key,
+  evenings: new Set(list.map(eveningKey)).size,
+  drinks: list.length,
+  latest: Math.max(...list.map((r) => new Date(r.taken_at).getTime())),
+});
+
+/** Most evenings first, then most drinks, then most recent. */
+const byEvenings = (a: ReturnType<typeof countEvenings>, b: ReturnType<typeof countEvenings>) =>
+  b.evenings - a.evenings || b.drinks - a.drinks || b.latest - a.latest;
+
+/** Drinks without this kind of place are left out. */
 export function favoritePlaces(rows: DrinkRow[], level: PlaceLevel) {
   const describe = (r: DrinkRow) => (r.place ? PLACE_LEVELS[level](r.place) : null);
   return [...groupBy(rows, (r) => describe(r)?.key ?? null)]
-    .flatMap(([key, list]) => (key === null ? [] : [{
-      key,
-      name: describe(list[0])!.name ?? key,
-      detail: describe(list[0])!.detail,
-      evenings: new Set(list.map(eveningKey)).size,
-      drinks: list.length,
-      latest: Math.max(...list.map((r) => new Date(r.taken_at).getTime())),
-    }]))
-    .sort((a, b) => b.evenings - a.evenings || b.drinks - a.drinks || b.latest - a.latest);
+    .flatMap(([key, list]) => {
+      if (key === null) return [];
+      const { name, detail } = describe(list[0])!;
+      return [{ ...countEvenings(key, list), name: name ?? key, detail }];
+    })
+    .sort(byEvenings);
+}
+
+/** `drinks` counts your own drinks in that person's company. */
+export function drinkingBuddies(rows: DrinkRow[]) {
+  const names = new Map(rows.flatMap((r) => r.buddies.map((b) => [b.id, b.name])));
+  return [...names]
+    .map(([id, name]) => ({ ...countEvenings(id, rows.filter((r) => r.buddies.some((b) => b.id === id))), name }))
+    .sort(byEvenings);
 }

@@ -35,7 +35,8 @@ export function LocationSettings({ shared }: { shared: boolean }) {
         />
       </label>
       <p id="share-location-help" className="mt-1 text-xs text-muted">
-        When on, your groups may see the bar or city where you drink, never your exact location.
+        When on, your groups may see the bar or city where you drink, never your exact location,
+        and you show up as each other&apos;s drinking buddies.
         When off, your location is still saved with your drinks, but only for you.
       </p>
       <button

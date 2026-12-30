@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { Leaderboard } from "@/components/leaderboard";
+import { OutNow, type OutRow } from "@/components/out-now";
 import { EmptyState, ErrorText, Loading, PageTitle } from "@/components/ui";
 import { getMyGroups } from "@/lib/groups";
 import type { LeaderboardRow } from "@/lib/leaderboard";
@@ -28,8 +29,12 @@ async function Board() {
       </EmptyState>
     );
   }
-  const { data: rows, error: boardError } = await (await supabaseServer())
-    .from("leaderboard").select("*").eq("group_id", active.id);
+  const supabase = await supabaseServer();
+  const [{ data: rows, error: boardError }, out] = await Promise.all([
+    supabase.from("leaderboard").select("*").eq("group_id", active.id),
+    supabase.rpc("group_out_now", { gid: active.id }),
+  ]);
+  if (out.error) console.error("out now query failed", out.error); // the leaderboard still works
   if (boardError) {
     console.error("leaderboard query failed", boardError);
     return <ErrorText>Could not load the leaderboard: {boardError.message}</ErrorText>;
@@ -38,6 +43,7 @@ async function Board() {
   return (
     <div>
       <PageTitle>{active.name}</PageTitle>
+      <OutNow rows={(out.data ?? []) as OutRow[]} />
       <Leaderboard rows={rows as LeaderboardRow[]} />
     </div>
   );

@@ -10,6 +10,7 @@ import {
   BLOCK_HOURS, RANGES, byCategory, byTimeOfDay, filterDrinks, overTime, summarize, type DrinkRow, type Range, type Unit,
 } from "@/lib/stats";
 import { BarChart } from "./bar-chart";
+import { DrinkingBuddies } from "./drinking-buddies";
 import { FavoritePlaces } from "./favorite-places";
 import { Filters } from "./filters";
 
@@ -136,6 +137,7 @@ export function StatsDashboard({ rows, loadedAt }: { rows: DrinkRow[]; loadedAt:
           </Card>
 
           <FavoritePlaces rows={drinks} />
+          <DrinkingBuddies rows={drinks} />
 
           {category === "all" && (
             <Card title="By category" subtitle="Share of standard drinks">
