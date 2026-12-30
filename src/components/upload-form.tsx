@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Camera, SendHorizontal } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Camera, MapPin, SendHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { CATEGORY_ICONS } from "@/components/category-icons";
 import { ELSEWHERE, NOWHERE, PlacePicker } from "@/components/place-picker";
@@ -24,21 +24,37 @@ async function sha256(blob: Blob) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function position(): Promise<Position | null> {
+const LOCATION_LIMIT_MS = 15_000;
+type NoPosition = "denied" | "failed";
+
+function position(): Promise<Position | NoPosition> {
   return new Promise((res) => {
-    if (!navigator.geolocation) return res(null);
-    navigator.geolocation.getCurrentPosition(
-      ({ coords: c }) => res({ lat: c.latitude, lng: c.longitude, accuracy: c.accuracy }),
-      () => res(null), { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 });
+    if (!navigator.geolocation) return res("failed");
+    // Home-screen apps on iPhone sometimes never answer, not even with a timeout.
+    setTimeout(() => res("failed"), LOCATION_LIMIT_MS);
+    const found = ({ coords: c }: GeolocationPosition) => res({ lat: c.latitude, lng: c.longitude, accuracy: c.accuracy });
+    const denied = (e: GeolocationPositionError) => e.code === e.PERMISSION_DENIED;
+    navigator.geolocation.getCurrentPosition(found, (e) => {
+      if (denied(e)) return res("denied");
+      // GPS often fails indoors. A rough position still gives the city.
+      navigator.geolocation.getCurrentPosition(found, (e2) => res(denied(e2) ? "denied" : "failed"),
+        { enableHighAccuracy: false, timeout: 5000, maximumAge: 300_000 });
+    }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60_000 });
   });
 }
 
+const NO_POSITION: Record<NoPosition, string> = {
+  denied: "Geen toegang tot je locatie. Op iPhone zet je die aan via Instellingen > Privacy en beveiliging > "
+    + "Locatievoorzieningen > Safari-websites. Zonder locatie telt je drankje gewoon mee.",
+  failed: "Geen locatie gevonden. Zonder locatie telt je drankje gewoon mee.",
+};
+
 type Spot = { position: Position; surroundings: Surroundings };
 
-/** Null without a GPS position. A failed lookup only leaves the surroundings empty. */
-async function findSpot(): Promise<Spot | null> {
+/** The reason when there is no position. A failed lookup only leaves the surroundings empty. */
+async function findSpot(): Promise<Spot | NoPosition> {
   const pos = await position();
-  if (!pos) return null;
+  if (typeof pos === "string") return pos;
   try {
     const res = await fetch("/api/places", {
       method: "POST", headers: { "content-type": "application/json" },
@@ -52,8 +68,8 @@ async function findSpot(): Promise<Spot | null> {
 }
 
 /** The location part of a drink, following what the user picked. */
-function locationFields(spot: Spot | null, choice: string) {
-  if (!spot || choice === NOWHERE) return {};
+function locationFields(spot: Spot | NoPosition | null, choice: string) {
+  if (!spot || typeof spot === "string" || choice === NOWHERE) return {};
   const { position: { lat, lng, accuracy }, surroundings: { city, country_code } } = spot;
   return {
     lat, lng, location_accuracy_m: Math.round(accuracy), city, country_code,
@@ -142,14 +158,28 @@ export function UploadForm({ groupId, groupName }: { groupId: string; groupName:
   const [sent, setSent] = useState("");
   const [busy, setBusy] = useState<"asking" | "saving" | null>(null);
   const [err, setErr] = useState("");
-  const search = useRef<Promise<Spot | null>>(null); // runs while Jasper is thinking
-  const [spot, setSpot] = useState<Spot | null | undefined>(undefined); // undefined while searching
+  const search = useRef<Promise<Spot | NoPosition>>(null); // runs while Jasper is thinking
+  const [spot, setSpot] = useState<Spot | NoPosition | undefined>(undefined); // undefined while searching
   const [choice, setChoice] = useState(ELSEWHERE);
 
   const [first, second] = judgements;
   const drink = second ?? first;
 
-  useEffect(() => () => URL.revokeObjectURL(preview), [preview]);
+  function clearChat() {
+    // Not in an effect cleanup: that also runs when the page is hidden, and would break the photo on return.
+    setPreview((url) => { URL.revokeObjectURL(url); return ""; });
+    setErr(""); setJudgements([]); setDraft(""); setSent(""); setPhoto(null); setSpot(undefined); setChoice(ELSEWHERE);
+  }
+
+  // Next.js keeps this page's state when the user leaves. That is right for an unfinished chat, but a saved
+  // one has to go. Clearing it while the page is being hidden avoids a flash of the empty chat.
+  const saved = useRef(false);
+  useLayoutEffect(() => () => {
+    if (!saved.current) return;
+    saved.current = false;
+    search.current = null;
+    clearChat(); setBusy(null);
+  }, []);
   useEffect(() => {
     if (preview) end.current?.scrollIntoView({ block: "end" });
   }, [preview, judgements, sent, err, spot]);
@@ -157,12 +187,11 @@ export function UploadForm({ groupId, groupName }: { groupId: string; groupName:
   function locate() {
     const current = findSpot();
     search.current = current;
-    setSpot(undefined); setChoice(ELSEWHERE);
     current.then((found) => { if (search.current === current) setSpot(found); }); // ignore an earlier photo's answer
   }
 
   async function sendPhoto(file: File) {
-    setErr(""); setJudgements([]); setDraft(""); setSent(""); setPhoto(null); setPreview(""); setBusy("asking");
+    clearChat(); setBusy("asking");
     locate();
     try {
       const blob = await resize(file);
@@ -208,6 +237,7 @@ export function UploadForm({ groupId, groupName }: { groupId: string; groupName:
       });
       if (res.status === 409) throw new Error("Deze foto staat al op de teller");
       if (!res.ok) throw new Error("Opslaan is niet gelukt. Probeer het nog eens");
+      saved.current = true;
       router.push("/"); router.refresh();
     } catch (e) { setErr((e as Error).message); setBusy(null); }
   }
@@ -245,12 +275,20 @@ export function UploadForm({ groupId, groupName }: { groupId: string; groupName:
           </button>
         </form>
       )}
-      {drink?.approved && busy !== "asking" && (spot ? (
+      {drink?.approved && busy !== "asking" && (typeof spot === "object" ? (
         <PlacePicker surroundings={spot.surroundings} value={choice} disabled={busy !== null} onChange={setChoice} />
       ) : (
-        <p role="status" className="text-sm text-muted">
-          {spot === undefined ? "Even kijken waar je zit…" : "Geen locatie gevonden. Je drankje telt gewoon mee."}
-        </p>
+        <div className="space-y-2">
+          <p role="status" className="text-sm text-muted">{spot ? NO_POSITION[spot] : "Even kijken waar je zit…"}</p>
+          {spot && (
+            <button
+              type="button" disabled={busy !== null} className={button.small}
+              onClick={() => { setSpot(undefined); locate(); }}
+            >
+              <MapPin aria-hidden size={18} />Probeer opnieuw
+            </button>
+          )}
+        </div>
       ))}
       {drink?.approved && busy !== "asking" && (
         <button disabled={busy !== null} onClick={save} className={`w-full ${button.primary}`}>
