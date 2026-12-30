@@ -32,6 +32,8 @@ The two run independently, so a migration must also work with the previous versi
 - `supabase/migrations/` schema, RLS, leaderboard views
 - `src/lib/ai/analyze.ts` Jasper's prompt and the model call; `src/lib/ai/judgement.ts` the shape of his answer
 - `src/app/api/analyze` auth + rate-limited AI endpoint; `src/app/api/drinks` saves confirmed drinks
+- `src/app/api/places` finds the city and nearby bars with [Photon](https://photon.komoot.io) (OpenStreetMap, no key needed); `src/lib/photon.ts` the lookups
+- `scripts/backfill-cities.mjs` fills in missing cities, also for drinks saved while Photon was down
 - `src/app/globals.css` color palette; `src/components/ui.tsx` shared buttons, fields and cards
 - `src/proxy.ts` session refresh and login gate
 - `src/app/upload` chat: photo, verdict, one optional reply, save

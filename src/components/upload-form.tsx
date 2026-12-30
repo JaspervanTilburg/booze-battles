@@ -3,8 +3,10 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { Camera, SendHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { CATEGORY_ICONS } from "@/components/category-icons";
+import { ELSEWHERE, NOWHERE, PlacePicker } from "@/components/place-picker";
 import { button, field, PageTitle } from "@/components/ui";
 import { MAX_REPLY_LENGTH, type Judgement } from "@/lib/ai/judgement";
+import type { Position, Surroundings } from "@/lib/places";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { standardDrinksIn } from "@/lib/stats";
 
@@ -22,13 +24,41 @@ async function sha256(blob: Blob) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function position(): Promise<{ lat: number; lng: number } | null> {
+function position(): Promise<Position | null> {
   return new Promise((res) => {
     if (!navigator.geolocation) return res(null);
     navigator.geolocation.getCurrentPosition(
-      (p) => res({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      () => res(null), { timeout: 5000 });
+      ({ coords: c }) => res({ lat: c.latitude, lng: c.longitude, accuracy: c.accuracy }),
+      () => res(null), { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 });
   });
+}
+
+type Spot = { position: Position; surroundings: Surroundings };
+
+/** Null without a GPS position. A failed lookup only leaves the surroundings empty. */
+async function findSpot(): Promise<Spot | null> {
+  const pos = await position();
+  if (!pos) return null;
+  try {
+    const res = await fetch("/api/places", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify(pos), signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) throw new Error();
+    return { position: pos, surroundings: await res.json() };
+  } catch {
+    return { position: pos, surroundings: { city: null, country_code: null, places: [] } };
+  }
+}
+
+/** The location part of a drink, following what the user picked. */
+function locationFields(spot: Spot | null, choice: string) {
+  if (!spot || choice === NOWHERE) return {};
+  const { position: { lat, lng, accuracy }, surroundings: { city, country_code } } = spot;
+  return {
+    lat, lng, location_accuracy_m: Math.round(accuracy), city, country_code,
+    place_id: choice === ELSEWHERE ? null : choice,
+  };
 }
 
 async function askJasper(photo: Blob, reply?: { first: Judgement; message: string }) {
@@ -112,6 +142,9 @@ export function UploadForm({ groupId, groupName }: { groupId: string; groupName:
   const [sent, setSent] = useState("");
   const [busy, setBusy] = useState<"asking" | "saving" | null>(null);
   const [err, setErr] = useState("");
+  const search = useRef<Promise<Spot | null>>(null); // runs while Jasper is thinking
+  const [spot, setSpot] = useState<Spot | null | undefined>(undefined); // undefined while searching
+  const [choice, setChoice] = useState(ELSEWHERE);
 
   const [first, second] = judgements;
   const drink = second ?? first;
@@ -119,10 +152,18 @@ export function UploadForm({ groupId, groupName }: { groupId: string; groupName:
   useEffect(() => () => URL.revokeObjectURL(preview), [preview]);
   useEffect(() => {
     if (preview) end.current?.scrollIntoView({ block: "end" });
-  }, [preview, judgements, sent, err]);
+  }, [preview, judgements, sent, err, spot]);
+
+  function locate() {
+    const current = findSpot();
+    search.current = current;
+    setSpot(undefined); setChoice(ELSEWHERE);
+    current.then((found) => { if (search.current === current) setSpot(found); }); // ignore an earlier photo's answer
+  }
 
   async function sendPhoto(file: File) {
     setErr(""); setJudgements([]); setDraft(""); setSent(""); setPhoto(null); setPreview(""); setBusy("asking");
+    locate();
     try {
       const blob = await resize(file);
       setPhoto(blob); setPreview(URL.createObjectURL(blob));
@@ -155,14 +196,14 @@ export function UploadForm({ groupId, groupName }: { groupId: string; groupName:
       const hash = await sha256(photo);
       const path = `${user.id}/${hash}.jpg`;
       await sb.storage.from("drinks").upload(path, photo, { contentType: "image/jpeg", upsert: true });
-      const pos = await position();
+      const found = await search.current;
       const res = await fetch("/api/drinks", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({
           group_id: groupId, image_path: path, image_hash: hash,
           name: drink.name, category: drink.category, volume_ml: drink.volume_ml,
           abv_pct: drink.abv_pct, confidence: drink.confidence,
-          ai_raw: { model, judgements, reply: second ? sent : null }, ...pos,
+          ai_raw: { model, judgements, reply: second ? sent : null }, ...locationFields(found, choice),
         }),
       });
       if (res.status === 409) throw new Error("Deze foto staat al op de teller");
@@ -204,6 +245,13 @@ export function UploadForm({ groupId, groupName }: { groupId: string; groupName:
           </button>
         </form>
       )}
+      {drink?.approved && busy !== "asking" && (spot ? (
+        <PlacePicker surroundings={spot.surroundings} value={choice} disabled={busy !== null} onChange={setChoice} />
+      ) : (
+        <p role="status" className="text-sm text-muted">
+          {spot === undefined ? "Even kijken waar je zit…" : "Geen locatie gevonden. Je drankje telt gewoon mee."}
+        </p>
+      ))}
       {drink?.approved && busy !== "asking" && (
         <button disabled={busy !== null} onClick={save} className={`w-full ${button.primary}`}>
           {busy === "saving" ? "Momentje…" : "Zet op de teller"}

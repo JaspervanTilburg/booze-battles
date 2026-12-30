@@ -15,6 +15,10 @@ const Body = z.object({
   ai_raw: z.unknown().optional(),
   lat: z.number().min(-90).max(90).optional(),
   lng: z.number().min(-180).max(180).optional(),
+  location_accuracy_m: z.number().int().min(0).max(2_147_483_647).optional(),
+  city: z.string().max(100).nullish(),
+  country_code: z.string().regex(/^[A-Z]{2}$/).nullish(),
+  place_id: z.uuid().nullish(),
 });
 
 // Saves the user-confirmed drink. RLS enforces ownership and group membership.
