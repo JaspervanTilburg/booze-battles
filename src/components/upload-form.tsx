@@ -77,7 +77,7 @@ function locationFields(spot: Spot | NoPosition | null, choice: string) {
   };
 }
 
-async function askJasper(photo: Blob, reply?: { first: Judgement; message: string }) {
+async function askJappie(photo: Blob, reply?: { first: Judgement; message: string }) {
   const body = new FormData();
   body.append("image", photo, "drink.jpg");
   if (reply) body.append("reply", JSON.stringify(reply));
@@ -92,7 +92,7 @@ function Bubble({ mine = false, children }: { mine?: boolean; children: ReactNod
     <div className={`w-fit max-w-[85%] rounded-3xl px-4 py-3 break-words whitespace-pre-wrap ${
       mine ? "ml-auto rounded-br-md bg-accent text-on-accent" : "rounded-bl-md bg-surface"}`}
     >
-      <span className="sr-only">{mine ? "Jij: " : "Jasper: "}</span>
+      <span className="sr-only">{mine ? "Jij: " : "Jappie: "}</span>
       {children}
     </div>
   );
@@ -101,7 +101,7 @@ function Bubble({ mine = false, children }: { mine?: boolean; children: ReactNod
 function Typing() {
   return (
     <div role="status" className="flex w-fit gap-1.5 rounded-3xl rounded-bl-md bg-surface px-4 py-4.5">
-      <span className="sr-only">Jasper is aan het typen…</span>
+      <span className="sr-only">Jappie is aan het typen…</span>
       {[0, 150, 300].map((ms) => (
         <span key={ms} className="size-2 rounded-full bg-muted motion-safe:animate-bounce" style={{ animationDelay: `${ms}ms` }} />
       ))}
@@ -146,7 +146,7 @@ function PhotoButton({ label, primary, disabled, onPick }: {
   );
 }
 
-/** A chat: the user sends a photo, Jasper judges it, and the user may answer once before saving. */
+/** A chat: the user sends a photo, Jappie judges it, and the user may answer once before saving. */
 export function UploadForm({ groupId, groupName }: { groupId: string; groupName: string }) {
   const router = useRouter();
   const end = useRef<HTMLDivElement>(null);
@@ -158,7 +158,7 @@ export function UploadForm({ groupId, groupName }: { groupId: string; groupName:
   const [sent, setSent] = useState("");
   const [busy, setBusy] = useState<"asking" | "saving" | null>(null);
   const [err, setErr] = useState("");
-  const search = useRef<Promise<Spot | NoPosition>>(null); // runs while Jasper is thinking
+  const search = useRef<Promise<Spot | NoPosition>>(null); // runs while Jappie is thinking
   const [spot, setSpot] = useState<Spot | NoPosition | undefined>(undefined); // undefined while searching
   const [choice, setChoice] = useState(ELSEWHERE);
 
@@ -196,7 +196,7 @@ export function UploadForm({ groupId, groupName }: { groupId: string; groupName:
     try {
       const blob = await resize(file);
       setPhoto(blob); setPreview(URL.createObjectURL(blob));
-      const answer = await askJasper(blob);
+      const answer = await askJappie(blob);
       setJudgements([answer.judgement]); setModel(answer.model);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
   }
@@ -207,7 +207,7 @@ export function UploadForm({ groupId, groupName }: { groupId: string; groupName:
     if (!photo || !first || !message) return;
     setErr(""); setSent(message); setBusy("asking");
     try {
-      const answer = await askJasper(photo, { first, message });
+      const answer = await askJappie(photo, { first, message });
       setJudgements([first, answer.judgement]); setModel(answer.model);
     } catch (e) {
       setSent(""); // the draft is still there to send again
@@ -244,10 +244,10 @@ export function UploadForm({ groupId, groupName }: { groupId: string; groupName:
 
   return (
     <div lang="nl" className="space-y-4">
-      <PageTitle>Jasper</PageTitle>
+      <PageTitle>Jappie</PageTitle>
       <p className="-mt-3 text-sm text-muted">Telt mee voor {groupName}</p>
 
-      <div role="log" aria-label="Chat met Jasper" className="space-y-3">
+      <div role="log" aria-label="Chat met Jappie" className="space-y-3">
         <Bubble>Laat maar zien, wat drinken we?</Bubble>
         {preview && (
           // eslint-disable-next-line @next/next/no-img-element -- a local blob needs no optimizing
@@ -266,7 +266,7 @@ export function UploadForm({ groupId, groupName }: { groupId: string; groupName:
       {first && !sent && (
         <form onSubmit={sendReply} className="flex gap-2">
           <input
-            aria-label="Bericht aan Jasper" placeholder="Zeg iets terug (kan één keer)" enterKeyHint="send" autoComplete="off"
+            aria-label="Bericht aan Jappie" placeholder="Zeg iets terug (kan één keer)" enterKeyHint="send" autoComplete="off"
             maxLength={MAX_REPLY_LENGTH} disabled={busy !== null} value={draft} onChange={(e) => setDraft(e.target.value)}
             className={field}
           />

@@ -1,6 +1,6 @@
 # 🍻 BoozeBattles
 
-Drinking leaderboard PWA. Friends send a photo of their drink in a chat; "Jasper" (Claude vision) answers with a joke in Dutch, identifies the drink and estimates volume/ABV; stats and ranks update automatically.
+Drinking leaderboard PWA. Friends send a photo of their drink in a chat; "Jappie" (Claude vision) answers with a joke in Dutch, identifies the drink and estimates volume/ABV; stats and ranks update automatically.
 
 **Stack:** Next.js 16 (App Router, TypeScript, Tailwind) · Supabase (Postgres, PostGIS, Auth, Storage, RLS) · Claude API (Sonnet 5.6) · Vercel.
 
@@ -30,7 +30,7 @@ The two run independently, so a migration must also work with the previous versi
 
 ## Layout
 - `supabase/migrations/` schema, RLS, leaderboard views
-- `src/lib/ai/analyze.ts` Jasper's prompt and the model call; `src/lib/ai/judgement.ts` the shape of his answer
+- `src/lib/ai/analyze.ts` Jappie's prompt and the model call; `src/lib/ai/judgement.ts` the shape of his answer
 - `src/app/api/analyze` auth + rate-limited AI endpoint; `src/app/api/drinks` saves confirmed drinks
 - `src/app/map` friends' uploads of the last 24 hours, with MapLibre and [OpenFreeMap](https://openfreemap.org) (no key needed)
 - `src/app/api/places` finds the city and nearby bars with [Photon](https://photon.komoot.io) (OpenStreetMap, no key needed); `src/lib/photon.ts` the lookups

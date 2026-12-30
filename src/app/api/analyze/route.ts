@@ -33,7 +33,7 @@ export async function POST(req: Request) {
   const { count } = await admin
     .from("ai_usage").select("id", { count: "exact", head: true })
     .eq("user_id", auth.user.id).gte("created_at", since);
-  if ((count ?? 0) >= limit) return fail("Jasper is er klaar mee voor vandaag. Probeer het morgen weer", 429);
+  if ((count ?? 0) >= limit) return fail("Jappie is er klaar mee voor vandaag. Probeer het morgen weer", 429);
 
   const form = await req.formData();
   const file = form.get("image");
@@ -69,6 +69,6 @@ export async function POST(req: Request) {
     return NextResponse.json(result);
   } catch (e) {
     console.error("analyze failed", e);
-    return fail("Jasper reageert even niet. Probeer het nog eens", 502);
+    return fail("Jappie reageert even niet. Probeer het nog eens", 502);
   }
 }
