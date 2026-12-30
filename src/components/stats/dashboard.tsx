@@ -10,6 +10,7 @@ import {
   BLOCK_HOURS, RANGES, byCategory, byTimeOfDay, filterDrinks, overTime, summarize, type DrinkRow, type Range, type Unit,
 } from "@/lib/stats";
 import { BarChart } from "./bar-chart";
+import { FavoritePlaces } from "./favorite-places";
 import { Filters } from "./filters";
 
 const num = (n: number, digits = 1) => n.toLocaleString("en-US", { maximumFractionDigits: digits });
@@ -39,6 +40,7 @@ export function StatsDashboard({ rows, loadedAt }: { rows: DrinkRow[]; loadedAt:
     const now = new Date(loadedAt);
     const drinks = filterDrinks(rows, category, range, now);
     return {
+      drinks,
       summary: summarize(drinks),
       time: overTime(drinks, range, now),
       hours: byTimeOfDay(drinks),
@@ -60,7 +62,7 @@ export function StatsDashboard({ rows, loadedAt }: { rows: DrinkRow[]; loadedAt:
     );
   }
 
-  const { summary: s, time, hours, categories } = stats;
+  const { drinks, summary: s, time, hours, categories } = stats;
   return (
     <div className="space-y-4">
       <Filters category={category} range={range} onChange={setFilter} />
@@ -132,6 +134,8 @@ export function StatsDashboard({ rows, loadedAt }: { rows: DrinkRow[]; loadedAt:
             />
             <p className="mt-1 text-xs text-muted">Based on when each drink was logged.</p>
           </Card>
+
+          <FavoritePlaces rows={drinks} />
 
           {category === "all" && (
             <Card title="By category" subtitle="Share of standard drinks">

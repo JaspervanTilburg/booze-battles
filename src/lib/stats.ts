@@ -3,6 +3,13 @@ import { CATEGORY_GROUPS, CATEGORY_GROUP_KEYS, type Category, type CategoryGroup
 // Pure statistics helpers. Dates are bucketed in the runtime's local time zone,
 // so call these in the browser rather than on the server.
 
+export type DrinkPlace = {
+  place_id: string | null;
+  place_name: string | null;
+  city: string | null;
+  country_code: string | null;
+};
+
 export type DrinkRow = {
   name: string;
   category: Category;
@@ -10,6 +17,8 @@ export type DrinkRow = {
   abv_pct: number;
   alcohol_grams: number;
   taken_at: string;
+  /** Null when no location was saved. */
+  place: DrinkPlace | null;
 };
 
 export const RANGES = { "7d": 7, "30d": 30, "90d": 90, all: null } as const;
@@ -136,4 +145,35 @@ export function byCategory(rows: DrinkRow[]) {
     const standard = standardDrinks(list);
     return { key, label: CATEGORY_GROUPS[key].label, count: list.length, standard, share: total ? standard / total : 0 };
   });
+}
+
+const EVENING_ENDS_AT = 6; // drinks before 06:00 belong to the evening before
+function eveningKey(r: DrinkRow) {
+  const d = new Date(r.taken_at);
+  return addDays(d, d.getHours() < EVENING_ENDS_AT ? -1 : 0).getTime();
+}
+
+const countryNames = new Intl.DisplayNames("en", { type: "region" });
+const countryName = (code: string | null) => (code ? countryNames.of(code) ?? code : null);
+
+export type PlaceLevel = "bar" | "city" | "country";
+const PLACE_LEVELS: Record<PlaceLevel, (p: DrinkPlace) => { key: string | null; name: string | null; detail: string | null }> = {
+  bar: (p) => ({ key: p.place_id, name: p.place_name, detail: p.city }),
+  city: (p) => ({ key: p.city && `${p.city},${p.country_code}`, name: p.city, detail: countryName(p.country_code) }),
+  country: (p) => ({ key: p.country_code, name: countryName(p.country_code), detail: null }),
+};
+
+/** Most evenings first, then most drinks, then most recent. Drinks without this kind of place are left out. */
+export function favoritePlaces(rows: DrinkRow[], level: PlaceLevel) {
+  const describe = (r: DrinkRow) => (r.place ? PLACE_LEVELS[level](r.place) : null);
+  return [...groupBy(rows, (r) => describe(r)?.key ?? null)]
+    .flatMap(([key, list]) => (key === null ? [] : [{
+      key,
+      name: describe(list[0])!.name ?? key,
+      detail: describe(list[0])!.detail,
+      evenings: new Set(list.map(eveningKey)).size,
+      drinks: list.length,
+      latest: Math.max(...list.map((r) => new Date(r.taken_at).getTime())),
+    }]))
+    .sort((a, b) => b.evenings - a.evenings || b.drinks - a.drinks || b.latest - a.latest);
 }
