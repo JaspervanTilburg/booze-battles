@@ -1,24 +1,12 @@
 "use client";
-import { useEffect, useState } from "react";
-import { Camera, LoaderCircle, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Camera, SendHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { CATEGORY_ICONS } from "@/components/category-icons";
-import { IconTiles } from "@/components/chips";
 import { button, field, PageTitle } from "@/components/ui";
+import { MAX_REPLY_LENGTH, type Judgement } from "@/lib/ai/judgement";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { CATEGORIES, type Category } from "@/lib/categories";
 import { standardDrinksIn } from "@/lib/stats";
-
-type DrinkAnalysis = {
-  is_drink: boolean; name: string; category: Category; volume_ml: number;
-  abv_pct: number; container: string; confidence: number; notes?: string;
-};
-
-const CATEGORY_LABELS: Record<Category, string> = {
-  beer: "Beer", wine: "Wine", cocktail: "Cocktail", spirit: "Spirit", shot: "Shot",
-  seltzer: "Seltzer", cider: "Cider", non_alcoholic: "No alcohol", other: "Other",
-};
-const CATEGORY_OPTIONS = CATEGORIES.map((value) => ({ value, label: CATEGORY_LABELS[value], icon: CATEGORY_ICONS[value] }));
 
 async function resize(file: File, max = 1024): Promise<Blob> {
   const bmp = await createImageBitmap(file);
@@ -43,116 +31,190 @@ function position(): Promise<{ lat: number; lng: number } | null> {
   });
 }
 
+async function askJasper(photo: Blob, reply?: { first: Judgement; message: string }) {
+  const body = new FormData();
+  body.append("image", photo, "drink.jpg");
+  if (reply) body.append("reply", JSON.stringify(reply));
+  const res = await fetch("/api/analyze", { method: "POST", body });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error);
+  return json as { judgement: Judgement; model: string };
+}
+
+function Bubble({ mine = false, children }: { mine?: boolean; children: ReactNode }) {
+  return (
+    <div className={`w-fit max-w-[85%] rounded-3xl px-4 py-3 break-words whitespace-pre-wrap ${
+      mine ? "ml-auto rounded-br-md bg-accent text-on-accent" : "rounded-bl-md bg-surface"}`}
+    >
+      <span className="sr-only">{mine ? "Jij: " : "Jasper: "}</span>
+      {children}
+    </div>
+  );
+}
+
+function Typing() {
+  return (
+    <div role="status" className="flex w-fit gap-1.5 rounded-3xl rounded-bl-md bg-surface px-4 py-4.5">
+      <span className="sr-only">Jasper is aan het typen…</span>
+      {[0, 150, 300].map((ms) => (
+        <span key={ms} className="size-2 rounded-full bg-muted motion-safe:animate-bounce" style={{ animationDelay: `${ms}ms` }} />
+      ))}
+    </div>
+  );
+}
+
+function DrinkCard({ drink }: { drink: Judgement }) {
+  const Icon = CATEGORY_ICONS[drink.category];
+  const number = (n: number) => n.toLocaleString("nl-NL", { maximumFractionDigits: 1 });
+  return (
+    <div className="flex w-fit max-w-[85%] items-center gap-3 rounded-3xl border border-line px-4 py-3">
+      <Icon aria-hidden size={26} className="shrink-0 text-accent" />
+      <div className="min-w-0">
+        <p className="font-semibold break-words">{drink.name}</p>
+        <p className="text-sm text-muted">
+          {drink.volume_ml} ml · {number(drink.abv_pct)}% · {number(standardDrinksIn(drink.volume_ml, drink.abv_pct))} std
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function PhotoButton({ label, primary, disabled, onPick }: {
+  label: string; primary: boolean; disabled: boolean; onPick: (file: File) => void;
+}) {
+  return (
+    <label
+      className={`w-full cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent
+        ${primary ? button.primary : button.secondary} ${disabled ? "opacity-50" : ""}`}
+    >
+      <input
+        type="file" accept="image/*" capture="environment" disabled={disabled} className="sr-only"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = ""; // so the same photo can be picked again
+          if (file) onPick(file);
+        }}
+      />
+      <Camera aria-hidden size={20} />{label}
+    </label>
+  );
+}
+
+/** A chat: the user sends a photo, Jasper judges it, and the user may answer once before saving. */
 export function UploadForm({ groupId, groupName }: { groupId: string; groupName: string }) {
   const router = useRouter();
-  const [blob, setBlob] = useState<Blob | null>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const [photo, setPhoto] = useState<Blob | null>(null);
   const [preview, setPreview] = useState("");
-  const [a, setA] = useState<DrinkAnalysis | null>(null);
-  const [raw, setRaw] = useState<unknown>();
-  const [busy, setBusy] = useState(false);
+  const [judgements, setJudgements] = useState<Judgement[]>([]); // the first one, and the one after the reply
+  const [model, setModel] = useState("");
+  const [draft, setDraft] = useState("");
+  const [sent, setSent] = useState("");
+  const [busy, setBusy] = useState<"asking" | "saving" | null>(null);
   const [err, setErr] = useState("");
 
-  useEffect(() => () => URL.revokeObjectURL(preview), [preview]);
+  const [first, second] = judgements;
+  const drink = second ?? first;
 
-  async function pick(file?: File) {
-    if (!file) return;
-    setErr(""); setBusy(true); setA(null);
+  useEffect(() => () => URL.revokeObjectURL(preview), [preview]);
+  useEffect(() => {
+    if (preview) end.current?.scrollIntoView({ block: "end" });
+  }, [preview, judgements, sent, err]);
+
+  async function sendPhoto(file: File) {
+    setErr(""); setJudgements([]); setDraft(""); setSent(""); setPhoto(null); setPreview(""); setBusy("asking");
     try {
-      const b = await resize(file);
-      setBlob(b); setPreview(URL.createObjectURL(b));
-      const fd = new FormData(); fd.append("image", b, "drink.jpg");
-      const res = await fetch("/api/analyze", { method: "POST", body: fd });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error);
-      setA(json.analysis); setRaw(json);
-    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+      const blob = await resize(file);
+      setPhoto(blob); setPreview(URL.createObjectURL(blob));
+      const answer = await askJasper(blob);
+      setJudgements([answer.judgement]); setModel(answer.model);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
+  }
+
+  async function sendReply(e: FormEvent) {
+    e.preventDefault();
+    const message = draft.trim();
+    if (!photo || !first || !message) return;
+    setErr(""); setSent(message); setBusy("asking");
+    try {
+      const answer = await askJasper(photo, { first, message });
+      setJudgements([first, answer.judgement]); setModel(answer.model);
+    } catch (e) {
+      setSent(""); // the draft is still there to send again
+      setErr((e as Error).message);
+    } finally { setBusy(null); }
   }
 
   async function save() {
-    if (!a || !blob) return;
-    setBusy(true); setErr("");
+    if (!drink || !photo) return;
+    setBusy("saving"); setErr("");
     try {
       const sb = supabaseBrowser();
       const { data: { user } } = await sb.auth.getUser();
-      if (!user) throw new Error("Sign in first");
-      const hash = await sha256(blob);
+      if (!user) throw new Error("Je bent niet ingelogd");
+      const hash = await sha256(photo);
       const path = `${user.id}/${hash}.jpg`;
-      await sb.storage.from("drinks").upload(path, blob, { contentType: "image/jpeg", upsert: true });
+      await sb.storage.from("drinks").upload(path, photo, { contentType: "image/jpeg", upsert: true });
       const pos = await position();
       const res = await fetch("/api/drinks", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({
           group_id: groupId, image_path: path, image_hash: hash,
-          name: a.name, category: a.category, volume_ml: Math.round(a.volume_ml),
-          abv_pct: a.abv_pct, confidence: a.confidence, ai_raw: raw, ...pos,
+          name: drink.name, category: drink.category, volume_ml: drink.volume_ml,
+          abv_pct: drink.abv_pct, confidence: drink.confidence,
+          ai_raw: { model, judgements, reply: second ? sent : null }, ...pos,
         }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(typeof json.error === "string" ? json.error : "Invalid drink data");
+      if (res.status === 409) throw new Error("Deze foto staat al op de teller");
+      if (!res.ok) throw new Error("Opslaan is niet gelukt. Probeer het nog eens");
       router.push("/"); router.refresh();
-    } catch (e) { setErr((e as Error).message); setBusy(false); }
+    } catch (e) { setErr((e as Error).message); setBusy(null); }
   }
 
-  const standard = a ? standardDrinksIn(a.volume_ml, a.abv_pct) : 0;
   return (
-    <div className="space-y-4">
-      <PageTitle>Log a drink</PageTitle>
-      <p className="-mt-3 text-sm text-muted">Counts for {groupName}</p>
-      <label
-        className="relative flex aspect-4/3 cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-3xl bg-surface
-          font-semibold focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent"
-      >
-        <input
-          type="file" accept="image/*" capture="environment" disabled={busy} className="sr-only"
-          onChange={(e) => pick(e.target.files?.[0])}
-        />
-        {preview ? (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element -- a local blob needs no optimizing */}
-            <img src={preview} alt="Your drink" className="absolute inset-0 size-full object-cover" />
-            {!busy && (
-              <span className="absolute top-3 right-3 flex min-h-11 items-center gap-2 rounded-2xl bg-canvas px-4 text-sm">
-                <RotateCcw aria-hidden size={17} />Retake
-              </span>
-            )}
-          </>
-        ) : !busy && (
-          <>
-            <span className="rounded-full bg-accent p-5 text-on-accent"><Camera aria-hidden size={32} /></span>
-            Take a photo
-          </>
+    <div lang="nl" className="space-y-4">
+      <PageTitle>Jasper</PageTitle>
+      <p className="-mt-3 text-sm text-muted">Telt mee voor {groupName}</p>
+
+      <div role="log" aria-label="Chat met Jasper" className="space-y-3">
+        <Bubble>Laat maar zien, wat drinken we?</Bubble>
+        {preview && (
+          // eslint-disable-next-line @next/next/no-img-element -- a local blob needs no optimizing
+          <img src={preview} alt="Jouw drankje" className="ml-auto max-h-80 max-w-[75%] rounded-3xl rounded-br-md" />
         )}
-        {busy && (
-          <span role="status" className="relative flex items-center gap-2 rounded-2xl bg-canvas px-4 py-3 text-sm">
-            <LoaderCircle aria-hidden size={18} className="motion-safe:animate-spin" />Working…
-          </span>
-        )}
-      </label>
-      {a && !a.is_drink && <p role="status" className="text-accent">That doesn&apos;t look like a drink. Try another photo.</p>}
-      {a?.is_drink && (
-        <div className="space-y-4">
-          <p className="text-sm text-muted">Confidence {Math.round(a.confidence * 100)}%. Fix anything that&apos;s off.</p>
-          <label className="block text-sm text-muted">Drink
-            <input className={`mt-1.5 ${field}`} value={a.name} onChange={(e) => setA({ ...a, name: e.target.value })} />
-          </label>
-          <IconTiles
-            label="Category" options={CATEGORY_OPTIONS} value={a.category} onChange={(category) => setA({ ...a, category })}
-            columns="grid-cols-3 min-[360px]:grid-cols-5"
-          />
-          <div className="flex gap-3">
-            <label className="flex-1 text-sm text-muted">Volume (ml)
-              <input type="number" inputMode="numeric" className={`mt-1.5 ${field}`} value={a.volume_ml}
-                onChange={(e) => setA({ ...a, volume_ml: +e.target.value })} /></label>
-            <label className="flex-1 text-sm text-muted">ABV (%)
-              <input type="number" inputMode="decimal" step="0.1" className={`mt-1.5 ${field}`} value={a.abv_pct}
-                onChange={(e) => setA({ ...a, abv_pct: +e.target.value })} /></label>
-          </div>
-          <button disabled={busy} onClick={save} className={`w-full ${button.primary}`}>
-            Add {standard.toLocaleString("en-US", { maximumFractionDigits: 1 })} std drinks
-          </button>
-        </div>
-      )}
+        {first && <Bubble>{first.comment}</Bubble>}
+        {first?.approved && !second && <DrinkCard drink={first} />}
+        {sent && <Bubble mine>{sent}</Bubble>}
+        {second && <Bubble>{second.comment}</Bubble>}
+        {second?.approved && <DrinkCard drink={second} />}
+        {busy === "asking" && <Typing />}
+      </div>
+
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+
+      {first && !sent && (
+        <form onSubmit={sendReply} className="flex gap-2">
+          <input
+            aria-label="Bericht aan Jasper" placeholder="Zeg iets terug (kan één keer)" enterKeyHint="send" autoComplete="off"
+            maxLength={MAX_REPLY_LENGTH} disabled={busy !== null} value={draft} onChange={(e) => setDraft(e.target.value)}
+            className={field}
+          />
+          <button aria-label="Verstuur" disabled={busy !== null || !draft.trim()} className={`shrink-0 ${button.secondary} px-4`}>
+            <SendHorizontal aria-hidden size={20} />
+          </button>
+        </form>
+      )}
+      {drink?.approved && busy !== "asking" && (
+        <button disabled={busy !== null} onClick={save} className={`w-full ${button.primary}`}>
+          {busy === "saving" ? "Momentje…" : "Zet op de teller"}
+        </button>
+      )}
+      {busy !== "asking" && (
+        <PhotoButton
+          label={preview ? "Nieuwe foto" : "Maak een foto"} primary={!drink?.approved} disabled={busy !== null} onPick={sendPhoto}
+        />
+      )}
+      <div ref={end} className="scroll-mb-32" />
     </div>
   );
 }

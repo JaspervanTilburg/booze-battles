@@ -1,8 +1,8 @@
 # 🍻 BoozeBattles
 
-Drinking leaderboard PWA. Friends photo their drink; Claude vision identifies it, categorises it and estimates volume/ABV; stats and ranks update automatically.
+Drinking leaderboard PWA. Friends send a photo of their drink in a chat; "Jasper" (Claude vision) answers with a joke in Dutch, identifies the drink and estimates volume/ABV; stats and ranks update automatically.
 
-**Stack:** Next.js 16 (App Router, TypeScript, Tailwind) · Supabase (Postgres, PostGIS, Auth, Storage, RLS) · Claude API (Haiku 5.5, escalating to Sonnet 5.5 on low confidence) · Vercel.
+**Stack:** Next.js 16 (App Router, TypeScript, Tailwind) · Supabase (Postgres, PostGIS, Auth, Storage, RLS) · Claude API (Sonnet 5.6) · Vercel.
 
 ## Setup
 1. Create a free Supabase project. Run the files in `supabase/migrations/` in order in the SQL editor.
@@ -29,11 +29,11 @@ The two run independently, so a migration must also work with the previous versi
 
 ## Layout
 - `supabase/migrations/` schema, RLS, leaderboard views, companion-detection trigger
-- `src/lib/ai/analyze.ts` image analysis (structured output via tool use)
+- `src/lib/ai/analyze.ts` Jasper's prompt and the model call; `src/lib/ai/judgement.ts` the shape of his answer
 - `src/app/api/analyze` auth + rate-limited AI endpoint; `src/app/api/drinks` saves confirmed drinks
 - `src/app/globals.css` color palette; `src/components/ui.tsx` shared buttons, fields and cards
 - `src/proxy.ts` session refresh and login gate
-- `src/app/upload` camera, analyse, confirm/edit, save
+- `src/app/upload` chat: photo, verdict, one optional reply, save
 
 ## Next
 Profile pages, category charts, feed, map, push notifications, flag UI.
