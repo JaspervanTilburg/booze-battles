@@ -1,18 +1,12 @@
 import { MapPin } from "lucide-react";
 import { SectionTitle } from "@/components/ui";
+import { NOW_MINUTES, ago } from "@/lib/recent";
 import { countryName } from "@/lib/stats";
 
 export type OutRow = {
   user_id: string; display_name: string; minutes_ago: number;
   place_name: string | null; city: string | null; country_code: string | null;
 };
-
-const NOW_MINUTES = 120;
-
-function ago(minutes: number) {
-  if (minutes < 1) return "just now";
-  return minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
-}
 
 /** Friends' latest spots, most recent first. Shows nothing when nobody has been out. */
 export function OutNow({ rows }: { rows: OutRow[] }) {

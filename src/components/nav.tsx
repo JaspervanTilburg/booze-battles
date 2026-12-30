@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const items = [
-  { href: "/", label: "Ranks", icon: Trophy },
+  { href: "/", label: "Ranks", icon: Trophy, also: "/map" },
   { href: "/upload", label: "Drink", icon: Camera },
   { href: "/stats", label: "Stats", icon: ChartColumn },
   { href: "/groups", label: "Group", icon: Users, also: "/profile" },
@@ -23,7 +23,7 @@ export function NavBar({ path }: { path?: string }) {
       <ul className="mx-auto flex max-w-md px-2 py-2">
         {items.map(({ href, label, icon: Icon, also }) => {
           const active = path !== undefined
-            && (href === "/" ? path === "/" : path.startsWith(href) || (also !== undefined && path.startsWith(also)));
+            && ((href === "/" ? path === "/" : path.startsWith(href)) || (also !== undefined && path.startsWith(also)));
           return (
             <li key={href} className="flex-1">
               <Link

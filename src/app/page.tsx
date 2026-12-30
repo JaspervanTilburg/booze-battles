@@ -1,8 +1,10 @@
 import { Suspense } from "react";
+import { Map as MapIcon } from "lucide-react";
+import Link from "next/link";
 import { connection } from "next/server";
 import { Leaderboard } from "@/components/leaderboard";
 import { OutNow, type OutRow } from "@/components/out-now";
-import { EmptyState, ErrorText, Loading, PageTitle } from "@/components/ui";
+import { button, EmptyState, ErrorText, Loading, PageTitle } from "@/components/ui";
 import { getMyGroups } from "@/lib/groups";
 import type { LeaderboardRow } from "@/lib/leaderboard";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -42,7 +44,9 @@ async function Board() {
 
   return (
     <div>
-      <PageTitle>{active.name}</PageTitle>
+      <PageTitle action={<Link href="/map" className={`shrink-0 ${button.small}`}><MapIcon aria-hidden size={18} />Map</Link>}>
+        {active.name}
+      </PageTitle>
       <OutNow rows={(out.data ?? []) as OutRow[]} />
       <Leaderboard rows={rows as LeaderboardRow[]} />
     </div>
