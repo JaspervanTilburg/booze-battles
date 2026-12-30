@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { redirect } from "next/navigation";
+import { LocationSettings } from "@/components/location-settings";
 import { ProfileForm } from "@/components/profile-form";
 import { button, ErrorText, Loading, PageTitle } from "@/components/ui";
 import type { ProfileDefaults } from "@/lib/profile";
@@ -22,10 +24,22 @@ export default function ProfilePage() {
 
 async function Profile() {
   await connection();
-  const { data, error } = await (await supabaseServer()).rpc("my_profile").maybeSingle();
+  const supabase = await supabaseServer();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) redirect("/login");
+  const [profile, sharing] = await Promise.all([
+    supabase.rpc("my_profile").maybeSingle(),
+    supabase.from("profiles").select("share_location").eq("id", auth.user.id).single(),
+  ]);
+  const error = profile.error ?? sharing.error;
   if (error) {
     console.error("profile query failed", error);
     return <ErrorText>Could not load your profile.</ErrorText>;
   }
-  return <ProfileForm action={saveProfile} defaults={(data ?? {}) as ProfileDefaults} submitLabel="Save" />;
+  return (
+    <div className="space-y-6">
+      <ProfileForm action={saveProfile} defaults={(profile.data ?? {}) as ProfileDefaults} submitLabel="Save" />
+      <LocationSettings shared={sharing.data!.share_location} />
+    </div>
+  );
 }

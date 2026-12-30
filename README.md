@@ -26,9 +26,10 @@ The two run independently, so a migration must also work with the previous versi
 - An emailed invitation (single use, 7 days) is the only way to join a group or get an account.
 - Group admins invite, edit, promote and remove members. The group's creator cannot be demoted or removed.
 - Removing a member keeps their account and drinks but takes them off the leaderboard.
+- Location sharing is on by default; members can turn it off under Profile. Exact coordinates are never readable through the API: a new column on `drinks` stays hidden until a migration grants it.
 
 ## Layout
-- `supabase/migrations/` schema, RLS, leaderboard views, companion-detection trigger
+- `supabase/migrations/` schema, RLS, leaderboard views
 - `src/lib/ai/analyze.ts` Jasper's prompt and the model call; `src/lib/ai/judgement.ts` the shape of his answer
 - `src/app/api/analyze` auth + rate-limited AI endpoint; `src/app/api/drinks` saves confirmed drinks
 - `src/app/globals.css` color palette; `src/components/ui.tsx` shared buttons, fields and cards
